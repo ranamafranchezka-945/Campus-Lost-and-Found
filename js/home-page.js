@@ -56,7 +56,7 @@ function renderAuthenticatedHeader(user) {
         <svg class="notif-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
           <path d="M10 21h4" />
-        </svg><span id="notifCountBadge" class="notif-badge" style="display:none;">0</span>
+        </svg><span id="notifCountBadge" class="notif-badge" aria-hidden="true" style="display:none;">0</span>
       </button>
       <div class="user-account-wrap" data-role="${roleLabel}">
         <button type="button" class="user-account-trigger" id="userProfileBtn" data-action="toggleUserProfileMenu" aria-haspopup="menu" aria-expanded="false" aria-controls="userProfileMenu" aria-label="Account menu for ${escapeHtml(displayName)}">
@@ -1597,12 +1597,10 @@ function refreshFinderNotificationsButton() {
   const savedCount = getSavedFinderConversations().length;
 
   if (currentUser) {
-    const badge = document.getElementById('notifCountBadge');
-    const count = accountUnreadNotificationCount + savedCount;
-    if (badge) {
-      badge.textContent = count;
-      badge.style.display = count > 0 ? 'inline-flex' : 'none';
-    }
+    setNotificationCountBadge(
+      document.getElementById('notifCountBadge'),
+      accountUnreadNotificationCount + savedCount
+    );
     return;
   }
 
@@ -1612,8 +1610,8 @@ function refreshFinderNotificationsButton() {
     return;
   }
   if (existing) {
-    const badge = existing.querySelector('.notif-badge');
-    if (badge) badge.textContent = savedCount;
+    setNotificationCountBadge(existing.querySelector('.notif-badge'), savedCount);
+    existing.setAttribute('aria-label', `View ${savedCount} saved finder conversation${savedCount === 1 ? '' : 's'}`);
     return;
   }
 
@@ -1624,7 +1622,7 @@ function refreshFinderNotificationsButton() {
   button.dataset.action = 'openNotificationsModal';
   button.title = 'View saved finder conversations';
   button.setAttribute('aria-label', `View ${savedCount} saved finder conversation${savedCount === 1 ? '' : 's'}`);
-  button.innerHTML = `<span class="notif-icon" aria-hidden="true">🔔</span><span class="notif-badge">${savedCount}</span>`;
+  button.innerHTML = `<span class="notif-icon" aria-hidden="true">🔔</span><span class="notif-badge" aria-hidden="true" data-count-ready="true">${formatNotificationCount(savedCount)}</span>`;
   slot.prepend(button);
 }
 
@@ -3599,8 +3597,7 @@ async function loadNotificationsIntoModal({ silent = false } = {}) {
     if (badge) {
       accountUnreadNotificationCount = data.unreadCount || 0;
       const unread = accountUnreadNotificationCount + getSavedFinderConversations().length;
-      badge.textContent = unread;
-      badge.style.display = unread > 0 ? 'inline-flex' : 'none';
+      setNotificationCountBadge(badge, unread);
       swayNotificationBellIfNew(unread);
     }
     refreshFinderNotificationsButton();
@@ -3805,8 +3802,7 @@ async function loadMyNotifications() {
     if (badge) {
       accountUnreadNotificationCount = data.unreadCount || 0;
       const unread = accountUnreadNotificationCount + getSavedFinderConversations().length;
-      badge.textContent = unread;
-      badge.style.display = unread > 0 ? 'inline-flex' : 'none';
+      setNotificationCountBadge(badge, unread);
       swayNotificationBellIfNew(unread);
     }
   } catch (error) {
@@ -3821,14 +3817,38 @@ function swayNotificationBellIfNew(unreadCount) {
       void icon.getBoundingClientRect();
       icon.classList.add('is-swaying');
     });
-    const badge = document.getElementById('notifCountBadge');
-    if (badge) {
-      badge.classList.remove('is-bumped');
-      void badge.offsetWidth;
-      badge.classList.add('is-bumped');
-    }
   }
   lastDisplayedUnreadNotificationCount = unreadCount;
+}
+
+// Counts above 99 show as "99+" so the badge stays a compact capsule.
+function formatNotificationCount(count) {
+  return count > 99 ? '99+' : String(count);
+}
+
+// The one place the bell's count is written: formats it, shows/hides the badge, keeps
+// the bell's accessible name in step (the visual "99+" is not read out), and gives
+// the badge one gentle pop when its number changes. The very first value on a page
+// load is set silently, so the badge does not pop on every navigation.
+function setNotificationCountBadge(badge, count) {
+  if (!badge) return;
+  const total = Math.max(0, Number(count) || 0);
+  const text = formatNotificationCount(total);
+  const changed = badge.textContent !== text || badge.style.display === 'none';
+  badge.textContent = text;
+  badge.style.display = total > 0 ? 'inline-flex' : 'none';
+
+  const button = badge.closest('#notifBellBtn');
+  if (button) {
+    button.setAttribute('aria-label', total ? `Notifications, ${total} unread` : 'Notifications, none unread');
+  }
+
+  if (total > 0 && changed && badge.dataset.countReady === 'true') {
+    badge.classList.remove('is-bumped');
+    void badge.offsetWidth; // restart the animation if it is already running
+    badge.classList.add('is-bumped');
+  }
+  badge.dataset.countReady = 'true';
 }
 
 function getItemPhotoUrl(item) {
