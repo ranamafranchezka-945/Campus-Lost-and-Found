@@ -1244,6 +1244,14 @@ test('finder QR landing URL serves the app for the anonymous finder screen', asy
   assert.match(script, /deleteClaimConversationNotification/);
 });
 
+test('N is listed as the shortcut for opening notifications', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'pages', 'index.html'), 'utf8');
+  const script = fs.readFileSync(path.join(__dirname, '..', 'js', 'home-page.js'), 'utf8');
+
+  assert.match(html, /<dt><kbd>N<\/kbd><\/dt>\s*<dd>Open notifications<\/dd>/);
+  assert.match(script, /key === 'n'\) \{\s*event\.preventDefault\(\);\s*openNotificationsModal\(\);/);
+});
+
 test('signed-in students using home aliases reach the portal report form', async () => {
   const visitorPage = await fetch(`${baseUrl}/home`, { redirect: 'manual' });
   assert.equal(visitorPage.status, 200);
