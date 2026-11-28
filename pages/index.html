@@ -975,6 +975,45 @@
       </div>
     </div>
 
+    <!-- APP REVIEW: one-time prompt after a resolved item, asking how the system itself worked -->
+    <div class="slip-overlay" id="appReviewModal" data-close="dismissAppReview">
+      <div class="modal-card modal-card--sm modal-card--center">
+        <div class="modal-icon" aria-hidden="true">⭐</div>
+        <h3 class="modal-confirm-title" id="appReviewTitle">How was your experience?</h3>
+        <p class="modal-confirm-text">
+          <span id="appReviewItemTitle"></span> was marked resolved. Tell us how the Lost &amp; Found system worked
+          for you&mdash;this is about the app, not the other person.
+        </p>
+        <div class="review-star-row" id="appReviewStars" role="radiogroup" aria-label="Rating">
+          <button type="button" class="review-star" data-action="setAppReviewRating" data-args="[1]" aria-label="1 star">★</button>
+          <button type="button" class="review-star" data-action="setAppReviewRating" data-args="[2]" aria-label="2 stars">★</button>
+          <button type="button" class="review-star" data-action="setAppReviewRating" data-args="[3]" aria-label="3 stars">★</button>
+          <button type="button" class="review-star" data-action="setAppReviewRating" data-args="[4]" aria-label="4 stars">★</button>
+          <button type="button" class="review-star" data-action="setAppReviewRating" data-args="[5]" aria-label="5 stars">★</button>
+        </div>
+        <div class="review-tag-row" id="appReviewTags">
+          <button type="button" class="review-tag" data-action="toggleAppReviewTag" data-args='["fast", "$el"]'>Fast</button>
+          <button type="button" class="review-tag" data-action="toggleAppReviewTag" data-args='["easy", "$el"]'>Easy to use</button>
+          <button type="button" class="review-tag" data-action="toggleAppReviewTag" data-args='["found_item", "$el"]'>Found my item</button>
+          <button type="button" class="review-tag" data-action="toggleAppReviewTag" data-args='["confusing", "$el"]'>Confusing</button>
+          <button type="button" class="review-tag" data-action="toggleAppReviewTag" data-args='["slow_response", "$el"]'>Slow response</button>
+        </div>
+        <textarea
+          id="appReviewComment"
+          class="review-comment"
+          maxlength="500"
+          placeholder="Anything else? (optional)"
+        ></textarea>
+        <div id="appReviewError" class="modal-alert" role="alert" aria-live="assertive" style="display: none"></div>
+        <div class="modal-actions modal-actions--center">
+          <button type="button" class="btn btn-outline btn-compact" data-action="dismissAppReview">Maybe later</button>
+          <button type="button" class="btn btn-primary btn-compact" id="appReviewSubmitBtn" data-action="submitAppReview">
+            Submit
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- CLAIM / UNCLAIM CONFIRMATION MODAL -->
     <div class="slip-overlay" id="claimConfirmModal" data-close="closeClaimModal">
       <div class="modal-card modal-card--md">

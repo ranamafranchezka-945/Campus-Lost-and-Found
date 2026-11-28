@@ -231,6 +231,7 @@ async function checkAuthSession() {
       if (!matchesCache) renderAuthenticatedHeader(currentUser);
       fetchMyBelongingsCount();
       loadMyNotifications();
+      checkPendingReview();
       // The initial feed request already used the confirmed cached session when available.
       if (!matchesCache) fetchAndRenderItems({ keepPage: true });
 
@@ -4472,6 +4473,94 @@ function confirmItemReturned() {
     const resolve = confirmItemReturnedResolve;
     confirmItemReturnedResolve = null;
     resolve(true);
+  }
+}
+
+// ── App-experience review: a one-time prompt once a resolved item surfaces a pending
+// review for this user (see GET /api/items/reviews/pending). Skippable; re-checked on
+// the next page load since nothing forces it. ──
+let appReviewPending = null;
+let appReviewRating = 0;
+let appReviewTags = new Set();
+
+async function checkPendingReview() {
+  if (!currentUser || currentUser.role === 'admin') return;
+  try {
+    const res = await fetch('/api/items/reviews/pending');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.success && data.pending?.length) openAppReviewModal(data.pending[0]);
+  } catch (error) {
+    // Non-critical: skip silently and try again on the next page load.
+  }
+}
+
+function openAppReviewModal(pending) {
+  appReviewPending = pending;
+  appReviewRating = 0;
+  appReviewTags = new Set();
+  document.getElementById('appReviewItemTitle').textContent = pending.itemTitle || 'Your item';
+  document.getElementById('appReviewComment').value = '';
+  document.getElementById('appReviewError').style.display = 'none';
+  document.querySelectorAll('#appReviewTags .review-tag').forEach((btn) => btn.classList.remove('is-active'));
+  renderAppReviewStars();
+  document.getElementById('appReviewModal').classList.add('open');
+}
+
+function dismissAppReview() {
+  document.getElementById('appReviewModal').classList.remove('open');
+  appReviewPending = null;
+}
+
+function setAppReviewRating(value) {
+  appReviewRating = value;
+  renderAppReviewStars();
+}
+
+function renderAppReviewStars() {
+  document.querySelectorAll('#appReviewStars .review-star').forEach((btn, index) => {
+    btn.classList.toggle('is-active', index < appReviewRating);
+  });
+}
+
+function toggleAppReviewTag(tag, button) {
+  if (appReviewTags.has(tag)) appReviewTags.delete(tag);
+  else appReviewTags.add(tag);
+  button.classList.toggle('is-active', appReviewTags.has(tag));
+}
+
+async function submitAppReview() {
+  const errorBox = document.getElementById('appReviewError');
+  errorBox.style.display = 'none';
+  if (!appReviewPending || appReviewRating < 1) {
+    errorBox.textContent = 'Please select a star rating.';
+    errorBox.style.display = 'block';
+    return;
+  }
+
+  const button = document.getElementById('appReviewSubmitBtn');
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/items/reviews', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itemId: appReviewPending.itemId,
+        rating: appReviewRating,
+        comment: document.getElementById('appReviewComment').value.trim(),
+        tags: [...appReviewTags],
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Could not submit your review.');
+    document.getElementById('appReviewModal').classList.remove('open');
+    appReviewPending = null;
+    showToast('Thanks for the feedback!');
+  } catch (error) {
+    errorBox.textContent = error.message || 'Network error. Please try again.';
+    errorBox.style.display = 'block';
+  } finally {
+    button.disabled = false;
   }
 }
 

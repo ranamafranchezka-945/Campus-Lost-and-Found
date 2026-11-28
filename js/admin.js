@@ -7,6 +7,9 @@ let dashboardRange = 'all';
 let adminItems = [];
 let claimRequests = [];
 let adminClaimsSignature = null;
+let appReviews = [];
+let appReviewsAverage = 0;
+let adminReviewsSignature = null;
 let adminRefreshInProgress = false;
 let adminItemsSignature = null;
 let actionConfirmResolver = null;
@@ -101,6 +104,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   refreshAdminItems();
   refreshStudentBelongings();
   refreshAdminClaims();
+  refreshAdminReviews();
   refreshAdminUsers();
   refreshBlockedEmails();
   refreshAllowedEmails();
@@ -109,6 +113,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     refreshAdminItems();
     refreshStudentBelongings();
     refreshAdminClaims();
+    refreshAdminReviews();
   }, 20000);
 
   // Sidebar navigation (the items links carry the lost / found filter)
@@ -563,6 +568,70 @@ async function refreshAdminClaims() {
   } catch (error) {
     // Keep the last claim snapshot when the API is temporarily unavailable.
   }
+}
+
+// ── App-experience reviews: a one-time prompt students see after a claim resolves
+// (js/home-page.js), asking how the system itself worked. Shown here as an average
+// rating tile and a recent-comments feed. ──
+async function refreshAdminReviews() {
+  try {
+    const response = await adminFetch('/api/items/reviews', { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok || !data.success) return;
+    const nextSignature = JSON.stringify(data.reviews);
+    if (nextSignature === adminReviewsSignature) return;
+    adminReviewsSignature = nextSignature;
+    appReviews = data.reviews;
+    appReviewsAverage = data.average || 0;
+    renderAppReviews();
+  } catch (error) {
+    // Keep the last review snapshot when the API is temporarily unavailable.
+  }
+}
+
+const REVIEW_TAG_LABELS = {
+  fast: 'Fast',
+  easy: 'Easy to use',
+  found_item: 'Found my item',
+  confusing: 'Confusing',
+  slow_response: 'Slow response',
+};
+
+function renderAppReviews() {
+  const ratingBox = document.getElementById('reviewsRatingBox');
+  const recentList = document.getElementById('reviewsRecentList');
+  if (!ratingBox || !recentList) return;
+
+  if (!appReviews.length) {
+    ratingBox.innerHTML = '<p class="viz-empty">No reviews submitted yet.</p>';
+    recentList.innerHTML = '<p class="viz-empty">No reviews submitted yet.</p>';
+    return;
+  }
+
+  const rounded = Math.round(appReviewsAverage);
+  const stars = '★★★★★☆☆☆☆☆'.slice(5 - rounded, 10 - rounded);
+  ratingBox.innerHTML = `
+    <div class="reviews-average">
+      <span class="reviews-average-value">${appReviewsAverage.toFixed(1)}</span>
+      <span class="reviews-average-stars" aria-hidden="true">${stars}</span>
+    </div>
+    <p class="kpi-sub">from ${appReviews.length} review${appReviews.length === 1 ? '' : 's'}</p>`;
+
+  recentList.innerHTML = appReviews
+    .slice(0, 6)
+    .map((review) => {
+      const tagLabels = (review.tags || []).map((tag) => REVIEW_TAG_LABELS[tag] || tag);
+      return `
+        <div class="reviews-row">
+          <div class="reviews-row-top">
+            <span class="reviews-row-stars" aria-hidden="true">${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}</span>
+            <span class="reviews-row-name">${escHtml(review.userName || 'A user')}</span>
+          </div>
+          ${review.comment ? `<p class="reviews-row-comment">${escHtml(review.comment)}</p>` : ''}
+          ${tagLabels.length ? `<p class="reviews-row-tags">${tagLabels.map(escHtml).join(' · ')}</p>` : ''}
+        </div>`;
+    })
+    .join('');
 }
 
 // ── Messenger integration ─────────────────────────────────────────────────

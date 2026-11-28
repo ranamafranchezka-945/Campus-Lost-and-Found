@@ -199,6 +199,7 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..',
 const ITEMS_FILE = path.join(DATA_DIR, 'items.json');
 const CLAIMS_FILE = path.join(DATA_DIR, 'claims.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const REVIEWS_FILE = path.join(DATA_DIR, 'reviews.json');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const IMAGE_EXTENSIONS = {
   'image/jpeg': 'jpg',
@@ -336,6 +337,27 @@ function getClaims() {
 
 function saveClaims(claims) {
   writeJsonArray(CLAIMS_FILE, claims);
+}
+
+function getReviews() {
+  return readJsonArray(REVIEWS_FILE);
+}
+
+function saveReviews(reviews) {
+  writeJsonArray(REVIEWS_FILE, reviews);
+}
+
+// Whether this user was party to the resolution of this (now-claimed) item: either
+// the person who reported it, or the claimant on a claim approved for it. Covers every
+// path that marks an item claimed (mutual confirmation, admin approval, bulk actions,
+// a reporter's own "mark as claimed") without hard-coding each one separately.
+function reviewEligibleRole(item, claims, userId) {
+  if (String(item.reportedBy) === userId) return 'reporter';
+  const claimed = claims.some(
+    (claim) =>
+      String(claim.itemId) === String(item.id) && claim.status === 'approved' && String(claim.claimantId) === userId
+  );
+  return claimed ? 'claimant' : null;
 }
 
 function addItemActivity(item, req, action, notes = '') {
@@ -918,6 +940,87 @@ router.patch('/claims/:claimId/handover', requireRole('admin'), (req, res) => {
   };
   saveClaims(claims);
   res.json({ success: true, handover: claim.handover });
+});
+
+// ── App-experience reviews: a one-time prompt once an item a user was involved in
+// (as reporter or claimant) is resolved, asking how the Lost & Found system itself
+// worked for them - separate from anything about the other party in the handover. ──
+const REVIEW_TAGS = ['fast', 'easy', 'found_item', 'confusing', 'slow_response'];
+
+// GET /api/items/reviews/pending - The next resolved item this user hasn't reviewed yet.
+router.get('/reviews/pending', requireAuth, (req, res) => {
+  const userId = String(req.session.user.id);
+  const items = getItems();
+  const claims = getClaims();
+  const reviewedItemIds = new Set(
+    getReviews()
+      .filter((review) => String(review.userId) === userId)
+      .map((review) => String(review.itemId))
+  );
+
+  const pending = [];
+  for (const item of items) {
+    if (item.status !== 'claimed' || reviewedItemIds.has(String(item.id))) continue;
+    const role = reviewEligibleRole(item, claims, userId);
+    if (!role) continue;
+    pending.push({ itemId: item.id, itemTitle: item.title, role });
+  }
+
+  res.json({ success: true, pending: pending.slice(0, 1) });
+});
+
+// POST /api/items/reviews - Submit a review for one resolved item (one per user per item).
+router.post('/reviews', requireAuth, (req, res) => {
+  const userId = String(req.session.user.id);
+  const itemId = String(req.body.itemId || '');
+  const rating = Number(req.body.rating);
+  const comment = sanitizeString(req.body.comment || '');
+  const tags = Array.isArray(req.body.tags) ? [...new Set(req.body.tags.filter((tag) => REVIEW_TAGS.includes(tag)))] : [];
+
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return res.status(400).json({ success: false, message: 'Rating must be a whole number from 1 to 5.' });
+  }
+  if (comment.length > 500) {
+    return res.status(400).json({ success: false, message: 'Comment must be 500 characters or fewer.' });
+  }
+
+  const items = getItems();
+  const item = items.find((entry) => String(entry.id) === itemId);
+  if (!item || item.status !== 'claimed') {
+    return res.status(404).json({ success: false, message: 'No resolved item found to review.' });
+  }
+
+  const role = reviewEligibleRole(item, getClaims(), userId);
+  if (!role) {
+    return res.status(403).json({ success: false, message: 'You were not involved in this item.' });
+  }
+
+  const reviews = getReviews();
+  if (reviews.some((review) => String(review.itemId) === itemId && String(review.userId) === userId)) {
+    return res.status(409).json({ success: false, message: 'You already reviewed this.' });
+  }
+
+  const review = {
+    id: `review-${crypto.randomUUID()}`,
+    itemId,
+    userId: req.session.user.id,
+    userName: req.session.user.fullName,
+    role,
+    rating,
+    comment,
+    tags,
+    createdAt: new Date().toISOString(),
+  };
+  reviews.push(review);
+  saveReviews(reviews);
+  res.status(201).json({ success: true, review });
+});
+
+// GET /api/items/reviews - Admin: every app-experience review, newest first, with the average.
+router.get('/reviews', requireRole('admin'), (req, res) => {
+  const reviews = getReviews().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const average = reviews.length ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length : 0;
+  res.json({ success: true, reviews, average, count: reviews.length });
 });
 
 // ── Handover meetup: live location sharing on an approved claim ────────────

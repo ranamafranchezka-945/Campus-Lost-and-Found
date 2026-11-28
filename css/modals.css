@@ -1146,3 +1146,67 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* ── App-experience review modal ──────────────────────────────────────── */
+.review-star-row {
+  display: flex;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0.25rem 0 1rem;
+}
+.review-star {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--surface-subtle-border);
+  font-size: 2rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, transform 0.1s ease;
+}
+.review-star:hover {
+  transform: scale(1.1);
+}
+.review-star.is-active {
+  color: #f5b700;
+}
+.review-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.review-tag {
+  padding: 0.35rem 0.8rem;
+  border: 1.5px solid var(--surface-subtle-border);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+.review-tag:hover {
+  border-color: var(--blue-main);
+  color: var(--text-main);
+}
+.review-tag.is-active {
+  border-color: var(--blue-main);
+  background: rgba(59, 130, 246, 0.16);
+  color: var(--blue-light);
+}
+.review-comment {
+  width: 100%;
+  min-height: 4.5rem;
+  margin-bottom: 1rem;
+  padding: 0.6rem;
+  border: 1.5px solid var(--surface-subtle-border);
+  border-radius: 8px;
+  background: var(--field-bg);
+  color: var(--text-main);
+  font-size: 0.875rem;
+  font-family: inherit;
+  resize: none;
+}
