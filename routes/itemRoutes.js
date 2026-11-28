@@ -970,10 +970,13 @@ router.get('/reviews/pending', requireAuth, (req, res) => {
     if (item.status !== 'claimed' || reviewedItemIds.has(String(item.id))) continue;
     const role = reviewEligibleRole(item, claims, userId);
     if (!role) continue;
-    pending.push({ itemId: item.id, itemTitle: item.title, role });
+    pending.push({ itemId: item.id, itemTitle: item.title, role, claimedAt: item.claimedAt || '' });
   }
+  // Most recently resolved first, so the item the user just confirmed is what they're
+  // asked about - not an older unreviewed one sitting earlier in storage order.
+  pending.sort((a, b) => new Date(b.claimedAt) - new Date(a.claimedAt));
 
-  res.json({ success: true, pending: pending.slice(0, 1) });
+  res.json({ success: true, pending: pending.slice(0, 1).map(({ claimedAt, ...rest }) => rest) });
 });
 
 // POST /api/items/reviews - Submit a review for one resolved item (one per user per item).
