@@ -177,6 +177,9 @@ document.addEventListener('keydown', (event) => {
   } else if (key === 'i') {
     event.preventDefault();
     document.getElementById('items').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else if (key === 'n') {
+    event.preventDefault();
+    openNotificationsModal();
   } else if (key === 'arrowleft' || key === 'arrowright') {
     const buttons = document.querySelectorAll('#itemsPagination .pagination-btn');
     const button = key === 'arrowleft' ? buttons[0] : buttons[buttons.length - 1];
