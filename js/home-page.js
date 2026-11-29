@@ -3032,9 +3032,9 @@ function renderClaimThread(thread) {
 
   document.querySelector('#claimThreadModal .thread-compose').hidden = isCompleted;
   const photoButton = document.getElementById('claimThreadPhotoButton');
-  photoButton.hidden = !isRegisteredConversation || isCompleted;
+  photoButton.hidden = (!isRegisteredConversation && !activeClaimThreadId) || isCompleted;
   photoButton.textContent = document.getElementById('claimThreadPhotoInput').files.length ? 'Change photo' : 'Photo';
-  if (isRegisteredConversation) hydrateRegisteredConversationPhotos();
+  if (isRegisteredConversation || activeClaimThreadId) hydrateClaimThreadPhotos();
   const confirmBox = document.getElementById('claimThreadConfirm');
   if (isCompleted) {
     confirmBox.innerHTML = `
@@ -3080,7 +3080,7 @@ function resetConversationPhotoSelection() {
 }
 
 function selectConversationPhoto(event) {
-  if (!activeRegisteredFinderConversation) return;
+  if (!activeRegisteredFinderConversation && !activeClaimThreadId) return;
   if (event?.type === 'click') return;
   document.getElementById('claimThreadPhotoInput').click();
 }
@@ -3111,9 +3111,10 @@ window.selectConversationPhoto = selectConversationPhoto;
 window.handleConversationPhotoSelection = handleConversationPhotoSelection;
 window.removeConversationPhotoSelection = removeConversationPhotoSelection;
 
-function hydrateRegisteredConversationPhotos() {
+function hydrateClaimThreadPhotos() {
   const conversation = activeRegisteredFinderConversation;
-  if (!conversation) return;
+  const claimId = activeClaimThreadId;
+  if (!conversation && !claimId) return;
   const generation = conversationPhotoGeneration;
   document.querySelectorAll('#claimThreadBody .thread-msg-photo[data-photo-url]').forEach(async (image) => {
     const url = image.dataset.photoUrl;
@@ -3129,13 +3130,15 @@ function hydrateRegisteredConversationPhotos() {
     try {
       const response = await fetch(url, {
         cache: 'no-store',
-        headers: registeredConversationHeaders(conversation),
+        ...(conversation ? { headers: registeredConversationHeaders(conversation) } : {}),
       });
       if (!response.ok) throw new Error('Photo unavailable.');
       const objectUrl = URL.createObjectURL(await response.blob());
       if (
         generation !== conversationPhotoGeneration ||
-        activeRegisteredFinderConversation?.id !== conversation.id
+        (conversation
+          ? activeRegisteredFinderConversation?.id !== conversation.id
+          : activeClaimThreadId !== claimId)
       ) {
         URL.revokeObjectURL(objectUrl);
         return;
@@ -3147,7 +3150,9 @@ function hydrateRegisteredConversationPhotos() {
     } catch (error) {
       if (
         generation !== conversationPhotoGeneration ||
-        activeRegisteredFinderConversation?.id !== conversation.id
+        (conversation
+          ? activeRegisteredFinderConversation?.id !== conversation.id
+          : activeClaimThreadId !== claimId)
       ) {
         return;
       }
@@ -3308,7 +3313,7 @@ async function sendClaimThreadMessage(event) {
   const input = document.getElementById('claimThreadInput');
   const text = input.value.trim();
   const photoInput = document.getElementById('claimThreadPhotoInput');
-  const photo = activeRegisteredFinderConversation ? photoInput.files[0] : null;
+  const photo = photoInput.files[0];
   if ((!text && !photo) || (!activeClaimThreadId && !activeRegisteredFinderConversation && !pendingClaimStart)) return;
   button.disabled = true;
   const originalLabel = button.textContent;
@@ -3331,21 +3336,21 @@ async function sendClaimThreadMessage(event) {
       return;
     }
     const registeredConversation = activeRegisteredFinderConversation;
-    const registeredBody = photo ? new FormData() : JSON.stringify({ text });
+    const body = photo ? new FormData() : JSON.stringify({ text });
     if (photo) {
-      registeredBody.append('text', text);
-      registeredBody.append('photo', photo);
+      body.append('text', text);
+      body.append('photo', photo);
     }
     const res = registeredConversation
       ? await fetch(registeredConversationEndpoint(registeredConversation, '/messages'), {
           method: 'POST',
           headers: registeredConversationHeaders(registeredConversation, !photo),
-          body: registeredBody,
+          body,
         })
       : await fetch(`/api/items/claims/${encodeURIComponent(activeClaimThreadId)}/thread/messages`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }),
+          headers: photo ? {} : { 'Content-Type': 'application/json' },
+          body,
         });
     const data = await res.json();
     if (!res.ok || !data.success) throw new Error(data.message || 'Could not send that message.');
